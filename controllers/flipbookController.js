@@ -1,5 +1,5 @@
 const Flipbook = require("../models/Flipbook");
-const pdf = require("pdf-poppler");
+const { fromPath } = require("pdf2pic");
 const path = require("path");
 const fs = require("fs");
 
@@ -18,22 +18,29 @@ exports.uploadBook = async (req, res) => {
             folderName
         );
 
+        // create folder
         fs.mkdirSync(outputDir, { recursive: true });
 
+        // pdf2pic options
         const options = {
+            density: 100,
+            saveFilename: "page",
+            savePath: outputDir,
             format: "png",
-            out_dir: outputDir,
-            out_prefix: "page",
-            page: null,
+            width: 800,
+            height: 1000,
         };
 
-        await pdf.convert(pdfPath, options);
+        const convert = fromPath(pdfPath, options);
 
-        const files = fs.readdirSync(outputDir);
+        // ⭐ IMPORTANT: convert all pages automatically
+        const result = await convert.bulk(-1, true);
 
-        const pages = files.map(
-            (f) => `/uploads/images/${folderName}/${f}`
-        );
+        // collect page images
+        const pages = result.map((item) => {
+            const fileName = path.basename(item.path);
+            return `/uploads/images/${folderName}/${fileName}`;
+        });
 
         const book = await Flipbook.create({
             title,
@@ -49,7 +56,7 @@ exports.uploadBook = async (req, res) => {
     }
 };
 
-/* 🔥 GET ALL BOOKS */
+/* GET ALL BOOKS */
 exports.getBooks = async (req, res) => {
     try {
         const books = await Flipbook.find();
@@ -59,7 +66,7 @@ exports.getBooks = async (req, res) => {
     }
 };
 
-/* 🔥 GET SINGLE BOOK */
+/* GET SINGLE BOOK */
 exports.getBookById = async (req, res) => {
     try {
         const book = await Flipbook.findById(req.params.id);
